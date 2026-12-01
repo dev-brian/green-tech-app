@@ -29,8 +29,10 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final subtextColor = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textColor =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final subtextColor =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final bgColor = isDark ? AppColors.darkBackground : AppColors.background;
 
     return Scaffold(
@@ -64,7 +66,7 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(18),
                   children: [
-                                        ValueListenableBuilder<Map<String, ZoneStatus>>(
+                    ValueListenableBuilder<Map<String, ZoneStatus>>(
                       valueListenable: _controller.zones,
                       builder: (context, zones, _) => ZoneSelector(
                         zones: zones,
@@ -88,7 +90,8 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: AppColors.mintAccent.withValues(alpha: isDark ? 0.2 : 0.3),
+                                    color: AppColors.mintAccent
+                                        .withValues(alpha: isDark ? 0.2 : 0.3),
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -100,7 +103,8 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'Zona',
@@ -155,7 +159,9 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
                     for (final v in HydroVariable.values)
                       _dataTile(
                         v.spec.label,
-                        r[v] == null ? 'Sin datos' : v.spec.display(r[v]!.value),
+                        r[v] == null
+                            ? 'Sin datos'
+                            : v.spec.display(r[v]!.value),
                         r[v]?.level,
                         v.spec.icon,
                         isDark,
@@ -185,8 +191,10 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
   }
 
   Widget _infoRow(IconData icon, String label, String value, bool isDark) {
-    final textColor = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final subtextColor = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textColor =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final subtextColor =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
     return Row(
       children: [
@@ -196,7 +204,8 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
           child: Text.rich(
             TextSpan(
               text: '$label: ',
-              style: GoogleFonts.plusJakartaSans(color: subtextColor, fontSize: 13),
+              style: GoogleFonts.plusJakartaSans(
+                  color: subtextColor, fontSize: 13),
               children: [
                 TextSpan(
                   text: value,
@@ -215,9 +224,10 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
   }
 
   /// [estado] es null cuando la variable no llegó: se pinta en gris.
-  Widget _dataTile(
-      String label, String value, EstadoNivel? estado, IconData icon, bool isDark) {
-    final textColor = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+  Widget _dataTile(String label, String value, EstadoNivel? estado,
+      IconData icon, bool isDark) {
+    final textColor =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final color = estado == null
         ? (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary)
         : AppColors.forEstado(estado);
