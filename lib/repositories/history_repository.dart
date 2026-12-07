@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../adapters/history_adapter.dart';
+import '../models/export_range.dart';
 import '../models/history.dart';
 
 /// Histórico de una zona para las gráficas del Detalle.
@@ -9,6 +10,13 @@ abstract class HistoryRepository {
     String greenhouseId,
     String zoneId,
     HistoryRange range,
+  );
+
+  /// Datos sin agrupar para exportar a CSV (no usa la caché de la gráfica).
+  Future<ExportData> fetchForExport(
+    String greenhouseId,
+    String zoneId,
+    ExportRange range,
   );
 }
 
@@ -39,9 +47,17 @@ class FirestoreHistoryRepository implements HistoryRepository {
   static const int limiteLecturas = 1500;
   static const int limitePromedios = 800;
 
+  /// Topes de la exportación: 7 días por minuto son 10 080 lecturas por
+  /// zona y 120 días por hora son 2 880 promedios.
+  static const int limiteExportMinuto = 11000;
+  static const int limiteExportHora = 3000;
+
   /// Si Firestore no responde en este tiempo, la pantalla muestra el error
   /// con reintento en vez de quedarse cargando.
   static const Duration timeout = Duration(seconds: 10);
+
+  /// La exportación trae muchos más documentos, así que espera más.
+  static const Duration timeoutExport = Duration(seconds: 60);
 
   @override
   Future<ZoneHistory> fetch(
@@ -60,8 +76,8 @@ class FirestoreHistoryRepository implements HistoryRepository {
     final gh = _db.collection('greenhouses').doc(greenhouseId);
     final ZoneHistory history;
     if (range == HistoryRange.h24) {
-      final docs = await _query(gh.collection('readings'), 'timestamp', zoneId, since,
-          limiteLecturas);
+      final docs = await _query(gh.collection('readings'), 'timestamp', zoneId,
+          since, limiteLecturas);
       final raw = HistoryAdapter.fromReadings(docs);
       history = ZoneHistory(
         zoneId: zoneId,
@@ -72,9 +88,8 @@ class FirestoreHistoryRepository implements HistoryRepository {
         },
       );
     } else {
-      final docs =
-          await _query(gh.collection('readingsHourly'), 'hour', zoneId, since,
-          limitePromedios);
+      final docs = await _query(gh.collection('readingsHourly'), 'hour', zoneId,
+          since, limitePromedios);
       history = ZoneHistory(
         zoneId: zoneId,
         range: range,
@@ -83,6 +98,34 @@ class FirestoreHistoryRepository implements HistoryRepository {
     }
     _cache[key] = (now, history);
     return history;
+  }
+
+  @override
+  Future<ExportData> fetchForExport(
+    String greenhouseId,
+    String zoneId,
+    ExportRange range,
+  ) async {
+    final since = _now().subtract(range.duration);
+    final gh = _db.collection('greenhouses').doc(greenhouseId);
+    final porMinuto = range.resolution == ExportResolution.minuto;
+    final limite = porMinuto ? limiteExportMinuto : limiteExportHora;
+    final docs = await _query(
+      gh.collection(porMinuto ? 'readings' : 'readingsHourly'),
+      porMinuto ? 'timestamp' : 'hour',
+      zoneId,
+      since,
+      limite,
+      espera: timeoutExport,
+    );
+    return ExportData(
+      zoneId: zoneId,
+      range: range,
+      series: porMinuto
+          ? HistoryAdapter.fromReadings(docs)
+          : HistoryAdapter.fromHourly(docs),
+      truncado: docs.length >= limite,
+    );
   }
 
   /// Consulta una sola zona en el rango pedido, con límite y tiempo de
@@ -95,15 +138,16 @@ class FirestoreHistoryRepository implements HistoryRepository {
     String timeField,
     String zoneId,
     DateTime since,
-    int limite,
-  ) async {
+    int limite, {
+    Duration espera = timeout,
+  }) async {
     final snap = await col
         .where('zoneId', isEqualTo: zoneId)
         .where(timeField, isGreaterThanOrEqualTo: Timestamp.fromDate(since))
         .orderBy(timeField)
         .limit(limite)
         .get()
-        .timeout(timeout);
+        .timeout(espera);
     return [for (final d in snap.docs) d.data()];
   }
 }

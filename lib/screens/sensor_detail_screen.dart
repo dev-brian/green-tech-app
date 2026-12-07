@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/sensor_model.dart';
 import '../config/variable_config.dart';
+import '../models/export_range.dart';
+import '../models/greenhouse.dart';
 import '../models/zone_status.dart';
 import '../services/greenhouse_session.dart';
 import '../services/sensor_data_controller.dart';
@@ -10,7 +12,6 @@ import '../utils/neumorphism.dart';
 import '../widgets/actuators_card.dart';
 import '../widgets/history_chart.dart';
 import '../widgets/live_clock.dart';
-import '../models/history.dart';
 import '../services/csv_export.dart';
 import '../services/history_csv.dart';
 import '../widgets/zone_selector.dart';
@@ -28,19 +29,30 @@ class SensorDetailScreen extends StatefulWidget {
 class _SensorDetailScreenState extends State<SensorDetailScreen> {
   final SensorDataController _controller = SensorDataController.instance;
   final GreenhouseSession _session = GreenhouseSession.instance;
-  Future<void> _exportar(HistoryRange range) async {
+
+  /// Exporta a CSV la zona abierta en el rango elegido (solo administradores).
+  Future<void> _exportar(ExportRange range) async {
     final gh = _controller.greenhouseId;
-    if (gh == null) return;
+    final zona = _controller.currentZone.value?.zoneId;
+    if (gh == null || zona == null) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger
         .showSnackBar(const SnackBar(content: Text('Preparando archivo…')));
     try {
-      final repo = _session.sources.history;
-      final zonas = _controller.zones.value.keys.toList()..sort();
-      final historias =
-          await Future.wait([for (final z in zonas) repo.fetch(gh, z, range)]);
+      final datos =
+          await _session.sources.history.fetchForExport(gh, zona, range);
+      if (datos.isEmpty) {
+        messenger.showSnackBar(
+            const SnackBar(content: Text('No hay datos en ese rango.')));
+        return;
+      }
       await compartirCsv(
-          historyToCsv(historias), 'historico_${range.name}.csv');
+          historyToCsv(datos), 'historico_${zona}_${range.name}.csv');
+      if (datos.truncado) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text(
+                'El archivo quedó incompleto: el rango trae demasiados datos.')));
+      }
     } catch (_) {
       messenger.showSnackBar(const SnackBar(
           content: Text('No se pudo exportar. Revisa tu conexión.')));
@@ -64,16 +76,20 @@ class _SensorDetailScreenState extends State<SensorDetailScreen> {
           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
         ),
         actions: [
-          PopupMenuButton<HistoryRange>(
-            icon: const Icon(Icons.download_rounded),
-            tooltip: 'Exportar histórico (CSV)',
-            onSelected: _exportar,
-            itemBuilder: (_) => [
-              for (final r in HistoryRange.values)
-                PopupMenuItem(
-                    value: r,
-                    child: Text('Exportar todas las zonas · ${r.label}')),
-            ],
+          // Solo los administradores exportan, igual que en la PWA.
+          ValueListenableBuilder<Greenhouse?>(
+            valueListenable: _session.current,
+            builder: (context, gh, _) => gh?.role == GreenhouseRole.admin
+                ? PopupMenuButton<ExportRange>(
+                    icon: const Icon(Icons.download_rounded),
+                    tooltip: 'Exportar esta zona (CSV)',
+                    onSelected: _exportar,
+                    itemBuilder: (_) => [
+                      for (final r in ExportRange.values)
+                        PopupMenuItem(value: r, child: Text(r.label)),
+                    ],
+                  )
+                : const SizedBox.shrink(),
           ),
           IconButton(
             icon: Icon(
