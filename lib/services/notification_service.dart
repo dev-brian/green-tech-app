@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/push_alert.dart';
 import '../models/sensor_model.dart';
@@ -22,9 +23,15 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   bool _ready = false;
 
+  /// Silueta blanca del logo (res/drawable-*/ic_stat_greentech.png). Android
+  /// pinta el ícono pequeño solo con su canal alfa, así que no sirve el
+  /// ícono del lanzador a color.
+  static const _iconoNotificacion = '@drawable/ic_stat_greentech';
+  static const _colorNotificacion = Color(0xFF2A633C);
+
   Future<void> init() async {
     if (_ready) return;
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings(_iconoNotificacion);
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -68,6 +75,8 @@ class NotificationService {
       channelId,
       channelName,
       channelDescription: 'Notificaciones de estado de cultivo GREEN TECH',
+      icon: _iconoNotificacion,
+      color: _colorNotificacion,
       importance: esCritico ? Importance.max : Importance.high,
       priority: esCritico ? Priority.max : Priority.high,
     );
@@ -93,6 +102,8 @@ class NotificationService {
       alert.critica ? canalCritico : canalAlerta,
       alert.critica ? 'Alertas críticas' : 'Alertas de cultivo',
       channelDescription: 'Notificaciones de estado de cultivo GREEN TECH',
+      icon: _iconoNotificacion,
+      color: _colorNotificacion,
       importance: alert.critica ? Importance.max : Importance.high,
       priority: alert.critica ? Priority.max : Priority.high,
     );
