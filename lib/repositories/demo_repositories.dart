@@ -3,6 +3,7 @@ import 'dart:math';
 
 import '../config/variable_config.dart';
 import '../models/actuator_state.dart';
+import '../models/export_range.dart';
 import '../models/history.dart';
 import '../models/sensor_model.dart';
 import '../models/zone_status.dart';
@@ -34,7 +35,8 @@ class MockAlertsRepository implements AlertsRepository {
     c = StreamController<AlertsSnapshot>(
       onListen: () {
         _listeners.add(c);
-        _sub ??= source.watchZones(greenhouseId).listen((s) => _evaluar(s.zones));
+        _sub ??=
+            source.watchZones(greenhouseId).listen((s) => _evaluar(s.zones));
         c.add(_snapshot());
       },
       onCancel: () async {
@@ -48,7 +50,8 @@ class MockAlertsRepository implements AlertsRepository {
     return c.stream;
   }
 
-  AlertsSnapshot _snapshot() => AlertsSnapshot(alerts: List.unmodifiable(_alerts));
+  AlertsSnapshot _snapshot() =>
+      AlertsSnapshot(alerts: List.unmodifiable(_alerts));
 
   void _emit() {
     for (final c in _listeners) {
@@ -70,21 +73,22 @@ class MockAlertsRepository implements AlertsRepository {
             cambio = true;
           }
         } else if (i < 0) {
-          _alerts.insert(0, AlertItem(
-            id: 'demo-${_seq++}',
-            zoneId: zona.zoneId,
-            variable: v,
-            nivel: m.level,
-            value: m.value,
-            mensaje: _mensaje(v, m, zona.zoneId),
-            fecha: DateTime.now(),
-          ));
+          _alerts.insert(
+              0,
+              AlertItem(
+                id: 'demo-${_seq++}',
+                zoneId: zona.zoneId,
+                variable: v,
+                nivel: m.level,
+                value: m.value,
+                mensaje: _mensaje(v, m, zona.zoneId),
+                fecha: DateTime.now(),
+              ));
           cambio = true;
         } else if (_alerts[i].nivel == EstadoNivel.alerta &&
             m.level == EstadoNivel.critico) {
           _alerts[i] = _copia(_alerts[i],
-              nivel: EstadoNivel.critico,
-              mensaje: _mensaje(v, m, zona.zoneId));
+              nivel: EstadoNivel.critico, mensaje: _mensaje(v, m, zona.zoneId));
           cambio = true;
         }
       }
@@ -156,13 +160,46 @@ class MockHistoryRepository implements HistoryRepository {
               () {
                 final t = now.subtract(paso * i);
                 // Ciclo diario + ruido.
-                final dia = sin((t.hour + t.minute / 60) / 24 * 2 * pi - pi / 2);
+                final dia =
+                    sin((t.hour + t.minute / 60) / 24 * 2 * pi - pi / 2);
                 final valor = base +
                     amp * 0.5 * dia +
                     amp * 0.08 * (_random.nextDouble() * 2 - 1);
                 return HistoryPoint(t, valor,
                     min: range == HistoryRange.h24 ? null : valor - amp * 0.05,
                     max: range == HistoryRange.h24 ? null : valor + amp * 0.05);
+              }(),
+          ],
+      },
+    );
+  }
+
+  @override
+  Future<ExportData> fetchForExport(
+      String greenhouseId, String zoneId, ExportRange range) async {
+    final now = DateTime.now();
+    final porMinuto = range.resolution == ExportResolution.minuto;
+    // En la demo el paso "por minuto" se aligera a 5 min.
+    final paso =
+        porMinuto ? const Duration(minutes: 5) : const Duration(hours: 1);
+    final n = range.duration.inMinutes ~/ paso.inMinutes;
+    return ExportData(
+      zoneId: zoneId,
+      range: range,
+      series: {
+        for (final MapEntry(key: v, value: (base, amp)) in _base.entries)
+          v: [
+            for (var i = n; i >= 0; i--)
+              () {
+                final t = now.subtract(paso * i);
+                final dia =
+                    sin((t.hour + t.minute / 60) / 24 * 2 * pi - pi / 2);
+                final valor = base +
+                    amp * 0.5 * dia +
+                    amp * 0.08 * (_random.nextDouble() * 2 - 1);
+                return HistoryPoint(t, valor,
+                    min: porMinuto ? null : valor - amp * 0.05,
+                    max: porMinuto ? null : valor + amp * 0.05);
               }(),
           ],
       },
